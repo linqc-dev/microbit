@@ -1,0 +1,94 @@
+﻿<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>micro:bit 手機網頁遙控器</title>
+  <style>
+    body { font-family: sans-serif; text-align: center; background: #f0f4f8; margin: 0; padding: 20px; }
+    h2 { color: #333; }
+    #status { margin: 10px 0 20px; font-weight: bold; color: #d9534f; }
+    .btn-connect { background: #007bff; color: white; border: none; padding: 15px 30px; font-size: 18px; border-radius: 10px; cursor: pointer; }
+    .pad { display: grid; grid-template-columns: repeat(3, 80px); gap: 15px; justify-content: center; margin-top: 30px; }
+    .ctrl-btn { height: 80px; font-size: 24px; font-weight: bold; border: none; border-radius: 15px; background: #fff; box-shadow: 0 4px 6px rgba(0,0,0,0.1); cursor: pointer; }
+    .ctrl-btn:active { background: #dce4ec; transform: scale(0.95); }
+    .ab-group { margin-top: 30px; display: flex; justify-content: center; gap: 30px; }
+    .ab-btn { width: 90px; height: 90px; border-radius: 50%; background: #ff9800; color: white; font-size: 24px; border: none; box-shadow: 0 4px 6px rgba(0,0,0,0.15); }
+  </style>
+</head>
+<body>
+
+  <h2>micro:bit 網頁藍牙遙控器</h2>
+  <button class="btn-connect" onclick="connectMicrobit()">?? 連接 micro:bit</button>
+  <div id="status">狀態：尚未連線</div>
+
+  <!-- 方向鍵 -->
+  <div class="pad">
+    <div></div>
+    <button class="ctrl-btn" onclick="sendCmd('F')">&#9650;</button>
+    <div></div>
+    <button class="ctrl-btn" onclick="sendCmd('L')">&#9664;</button>
+    <button class="ctrl-btn" onclick="sendCmd('S')">&#9632;</button>
+    <button class="ctrl-btn" onclick="sendCmd('R')">&#9654;</button>
+    <div></div>
+    <button class="ctrl-btn" onclick="sendCmd('B')">&#9660;</button>
+    <div></div>
+  </div>
+
+  <!-- A / B 功能鍵 -->
+  <div class="ab-group">
+    <button class="ab-btn" onclick="sendCmd('A')">A</button>
+    <button class="ab-btn" onclick="sendCmd('B_BTN')">B</button>
+  </div>
+
+  <script>
+    // micro:bit 官方標準藍牙 UART UUID
+    const UART_SERVICE_UUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+    const UART_RX_CHARACTERISTIC_UUID = "6e400003-b5a3-f393-e0a9-e50e24dcca9e"; // 網頁寫入資料給 micro:bit
+
+    let rxCharacteristic = null;
+
+    async function connectMicrobit() {
+      try {
+        document.getElementById("status").innerText = "狀態：搜尋裝置中...";
+        // 篩選名稱開頭為 BBC micro:bit 的藍牙裝置
+        const device = await navigator.bluetooth.requestDevice({
+          filters: [{ namePrefix: "BBC micro:bit" }],
+          optionalServices: [UART_SERVICE_UUID]
+        });
+
+        const server = await device.gatt.connect();
+        const service = await server.getPrimaryService(UART_SERVICE_UUID);
+        rxCharacteristic = await service.getCharacteristic(UART_RX_CHARACTERISTIC_UUID);
+
+        document.getElementById("status").innerText = "狀態：已連線 (" + device.name + ")";
+        document.getElementById("status").style.color = "#28a745";
+
+        device.addEventListener('gattserverdisconnected', () => {
+          document.getElementById("status").innerText = "狀態：已斷線";
+          document.getElementById("status").style.color = "#d9534f";
+          rxCharacteristic = null;
+        });
+      } catch (error) {
+        console.error(error);
+        document.getElementById("status").innerText = "狀態：連線取消或失敗";
+      }
+    }
+
+    async function sendCmd(cmd) {
+      if (!rxCharacteristic) {
+        alert("請先點擊上方按鈕連接 micro:bit！");
+        return;
+      }
+      // 加上換行符號 \n，方便 micro:bit 的「讀取直到換行」積木辨識
+      const encoder = new TextEncoder();
+      const data = encoder.encode(cmd + "\n");
+      try {
+        await rxCharacteristic.writeValue(data);
+      } catch (error) {
+        console.error("傳送失敗:", error);
+      }
+    }
+  </script>
+</body>
+</html>
